@@ -53,20 +53,22 @@ def is_valid_address(address):
 
 def verify_and_decrypt(product_id, buyer_address):
     try:
-        # 1. Cek dulu ke Blockchain
-        is_owner = contract.functions.checkOwnership(product_id, web3.to_checksum_address(buyer_address)).call()
-        if not is_owner:
-            return {"status": "error", "message": "Dompet ini belum membeli produk tersebut di Smart Contract."}
-        
-        # 2. Cek apakah ada data di Database Lokal
+        # 1. Cek dulu apakah ada data di Database Lokal
         c.execute("SELECT name, encrypted_license FROM products WHERE id=?", (product_id,))
         result = c.fetchone()
         
-        # TAMBAHAN PENTING: Cek apakah result ada atau None
+        # Jika result None (ID tidak ditemukan di SQLite)
         if result is None:
-            return {"status": "error", "message": f"Data untuk ID Produk {product_id} tidak ditemukan di database lokal."}
+            return {"status": "error", "message": f"❌ Akses Ditolak: ID Produk {product_id} tidak terdaftar di sistem CipherMart!"}
         
-        # 3. Jika result ada, barulah lakukan dekripsi
+        # 2. Jika ID ditemukan, baru cek ke Blockchain apakah dompet ini pemiliknya
+        is_owner = contract.functions.checkOwnership(product_id, web3.to_checksum_address(buyer_address)).call()
+        
+        # Jika dompet berbeda dengan yang ada di Smart Contract
+        if not is_owner:
+            return {"status": "error", "message": f"⛔ Akses Ditolak: Dompet {buyer_address} bukan pemilik sah dari lisensi ini!"}
+        
+        # 3. Jika ID ada dan Dompet terbukti sah, barulah lakukan dekripsi
         decrypted_license = cipher.decrypt(result[1]).decode()
         return {"status": "success", "name": result[0], "license": decrypted_license}
         
